@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: unigate
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
+  servlet:
+    multipart:
+      max-file-size: 20MB
+
+server:
+  port: ${SERVER_PORT:8777}
+  shutdown: graceful
+
+unigate:
+  admin-token: ${UNIGATE_ADMIN_TOKEN:dev-admin-token-change-me-1234567890abcdef}
+  max-attempts: ${UNIGATE_MAX_ATTEMPTS:3}
+  stream-failover: ${UNIGATE_STREAM_FAILOVER:true}
+  upstream:
+    connect-timeout-ms: 10000
+    response-timeout-seconds: 60
+    read-timeout-seconds: 300
+  audit:
+    enabled: ${UNIGATE_AUDIT_ENABLED:true}
+    default-strategy: ${UNIGATE_AUDIT_STRATEGY:audit}
+
+logging:
+  level:
+    io.unigate: INFO

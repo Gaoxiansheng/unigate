@@ -1,0 +1,45 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: unigate-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: unigate
+      MYSQL_USER: unigate
+      MYSQL_PASSWORD: ${DB_PASSWORD:-change-me}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-change-me}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-punigate", "-p${DB_PASSWORD:-change-me}"]
+      interval: 10s
+      retries: 10
+    networks:
+      - unigate-net
+
+  gateway:
+    build: .
+    container_name: unigate-gateway
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8777
+      DB_URL: jdbc:mysql://db:3306/unigate?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true
+      DB_USER: unigate
+      DB_PASSWORD: ${DB_PASSWORD:-change-me}
+      UNIGATE_ADMIN_TOKEN: ${UNIGATE_ADMIN_TOKEN:-change-this-admin-token-to-32-chars-minimum}
+      UNIGATE_AUDIT_STRATEGY: ${UNIGATE_AUDIT_STRATEGY:-audit}
+    ports:
+      - "${HOST_PORT:-8777}:8777"
+    networks:
+      - unigate-net
+
+volumes:
+  mysql-data:
+
+networks:
+  unigate-net:
+    driver: bridge

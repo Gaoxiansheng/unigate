@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UniGate · 管理控制台</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="login-screen" class="login-screen">
+    <form id="login-form" class="login-card">
+        <div class="login-logo">UG</div>
+        <h1>UniGate</h1>
+        <p class="login-sub">通用大模型 API 网关 · 管理控制台</p>
+        <label for="admin-token">管理令牌</label>
+        <input type="password" id="admin-token" placeholder="输入 ADMIN TOKEN" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-primary btn-block">登录</button>
+        <p class="login-hint">令牌由服务端环境变量 UNIGATE_ADMIN_TOKEN 配置</p>
+    </form>
+</div>
+
+<div id="app" class="app hidden">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-logo">UG</div>
+            <div>
+                <div class="brand-name">UniGate</div>
+                <div class="brand-sub">LLM API Gateway</div>
+            </div>
+        </div>
+        <nav class="nav">
+            <button class="nav-item active" data-page="dashboard"><span class="nav-ico">▦</span>仪表盘</button>
+            <button class="nav-item" data-page="channels"><span class="nav-ico">⇄</span>渠道管理</button>
+            <button class="nav-item" data-page="keys"><span class="nav-ico">⚿</span>API 密钥</button>
+            <button class="nav-item" data-page="logs"><span class="nav-ico">☰</span>审计日志</button>
+            <button class="nav-item" data-page="rules"><span class="nav-ico">◇</span>安全审计</button>
+            <button class="nav-item" data-page="settings"><span class="nav-ico">⚙</span>设置中心</button>
+            <button class="nav-item" data-page="docs"><span class="nav-ico">?</span>接入指南</button>
+        </nav>
+        <div class="sidebar-footer">
+            <span class="status-dot"></span> 服务运行中
+            <button id="logout-btn" class="logout">退出</button>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h2 id="page-title">仪表盘</h2>
+                <p id="page-desc" class="page-desc">网关运行概览与关键指标</p>
+            </div>
+            <div class="topbar-right">
+                <span class="endpoint">http://localhost:8777/v1</span>
+            </div>
+        </header>
+
+        <div class="content">
+            <!-- 仪表盘 -->
+            <section id="page-dashboard" class="page active">
+                <div class="stat-grid" id="stat-grid"></div>
+                <div class="panel">
+                    <div class="panel-head"><h3>快速接入</h3></div>
+                    <div class="panel-body">
+                        <p class="muted">用任意一种协议接入 UniGate，统一密钥、统一日志。</p>
+                        <pre class="code-block">curl http://localhost:8777/v1/chat/completions \
+  -H "Authorization: Bearer sk-ug-你的密钥" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"你好"}]}'</pre>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-head"><h3>最近调用</h3><button class="btn btn-sm" onclick="App.go('logs')">查看全部</button></div>
+                    <div class="panel-body" id="recent-logs"></div>
+                </div>
+            </section>
+
+            <!-- 渠道管理 -->
+            <section id="page-channels" class="page">
+                <div class="toolbar">
+                    <button class="btn btn-primary" onclick="App.openChannelModal()">+ 新建渠道</button>
+                    <span class="muted">优先级越高越优先；同优先级按权重随机；失败自动切换下一个候选。</span>
+                </div>
+                <div id="channel-list" class="card-list"></div>
+            </section>
+
+            <!-- API 密钥 -->
+            <section id="page-keys" class="page">
+                <div class="toolbar">
+                    <button class="btn btn-primary" onclick="App.openKeyModal()">+ 新建密钥</button>
+                </div>
+                <div class="table-wrap"><table id="key-table" class="table"></table></div>
+            </section>
+
+            <!-- 审计日志 -->
+            <section id="page-logs" class="page">
+                <div class="toolbar">
+                    <input id="log-search" class="input" placeholder="搜索模型 / Trace ID / 内容" onkeydown="if(event.key==='Enter')App.loadLogs()">
+                    <button class="btn" onclick="App.loadLogs()">搜索</button>
+                    <button class="btn btn-danger" onclick="App.clearLogs()">清空日志</button>
+                    <span id="log-count" class="muted"></span>
+                </div>
+                <div class="table-wrap"><table id="log-table" class="table"></table></div>
+                <div id="log-detail" class="log-detail hidden"></div>
+            </section>
+
+            <!-- 安全审计 -->
+            <section id="page-rules" class="page">
+                <div class="toolbar">
+                    <button class="btn btn-primary" onclick="App.openRuleModal()">+ 新建规则</button>
+                    <span class="muted">策略：audit 只审计 · warn 警告 · redact 脱敏 · block 阻断</span>
+                </div>
+                <div class="table-wrap"><table id="rule-table" class="table"></table></div>
+            </section>
+
+            <!-- 设置 -->
+            <section id="page-settings" class="page">
+                <div class="panel">
+                    <div class="panel-head"><h3>服务配置</h3></div>
+                    <div class="panel-body" id="settings-body"></div>
+                </div>
+            </section>
+
+            <!-- 接入指南 -->
+            <section id="page-docs" class="page">
+                <div class="panel"><div class="panel-head"><h3>多协议接入</h3></div><div class="panel-body" id="docs-body"></div></div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<!-- 通用弹窗 -->
+<div id="modal" class="modal-mask hidden">
+    <div class="modal">
+        <div class="modal-head"><h3 id="modal-title">标题</h3><button class="modal-close" onclick="App.closeModal()">×</button></div>
+        <div id="modal-body" class="modal-body"></div>
+        <div class="modal-foot">
+            <button class="btn" onclick="App.closeModal()">取消</button>
+            <button class="btn btn-primary" id="modal-save">保存</button>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/js/app.js"></script>
+</body>
+</html>
