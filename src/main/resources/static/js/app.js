@@ -306,7 +306,18 @@ Authorization: Bearer sk-ug-你的密钥
         try { const ok = await modalSaveFn(); if (ok !== false) closeModal(); } catch(e) { toast(e.message); }
     });
 
-    function fmtTime(t) { if (!t) return '-'; const d = new Date(t); return isNaN(d) ? t : d.toLocaleString('zh-CN'); }
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function fmtTime(t) {
+        if (!t) return '-';
+        // 后端 LocalDateTime 序列化为 ISO: 2026-12-18T17:29:18 或 ...18.123
+        // 直接截取字段，避免 toLocaleString 受浏览器 locale 影响，也避免时区偏移。
+        const m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
+        if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`;
+        const d = new Date(t);
+        if (isNaN(d)) return String(t);
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+               ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
     function pretty(s) { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s || ''; } }
     function riskBadge(level) { return `<span class="badge risk-${level||'clean'}">${level||'clean'}</span>`; }
     function statusBadge(code) { const c = code||0; return `<span class="badge ${c<400?'on':'off'}">${c}</span>`; }

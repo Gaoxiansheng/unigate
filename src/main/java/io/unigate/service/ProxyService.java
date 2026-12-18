@@ -149,13 +149,56 @@ public class ProxyService {
                                    StringBuilder collected, AtomicCounter counter) {
         UpstreamAdapter adapter = adapters.get(ch.getProtocol());
         var plan = dispatcher.plan(ch, req.getModel());
+        // 捕获上游流的响应元数据，供末尾 done 事件构造完整的 response.completed（responses 协议必需）。
+        String[] respId = new String[1];
+        String[] respModel = new String[1];
+        Usage[] respUsage = new Usage[1];
+        boolean[] started = new boolean[1];
         return adapter.stream(webClients, ch, plan.getKey(), req, plan.getUpstreamModel(), props)
                 .takeUntil(StreamChunk::isDone)
-                .map(chunk -> {
-                    if (chunk.getDeltaText() != null) collected.append(chunk.getDeltaText());
-                    return codec.encodeStreamChunk(chunk);
+                .doOnNext(chunk -> {
+                    if (chunk.isDone()) return;
+                    if (chunk.getId() != null) respId[0] = chunk.getId();
+                    if (chunk.getModel() != null) respModel[0] = chunk.getModel();
+                    if (chunk.getUsage() != null) respUsage[0] = chunk.getUsage();
                 })
-                .concatWith(Flux.just(codec.encodeStreamChunk(StreamChunk.done())));
+                .<String>handle((chunk, sink) -> {
+                    if (chunk.isDone()) return;
+                    // 首个数据块之前先发协议特有的前置事件（responses: created/added/content_part.added）。
+                    // 注意 sink.next 每个 chunk 只能调用一次，必须把前置事件与本块 delta 拼成一个字符串。
+                    StringBuilder frame = new StringBuilder();
+                    if (!started[0]) {
+                        started[0] = true;
+                        String start = codec.encodeStreamStart(
+                                chunk.getId() != null ? chunk.getId() : respId[0],
+                                chunk.getModel() != null ? chunk.getModel() : respModel[0]);
+                        if (start != null && !start.isEmpty()) frame.append(start);
+                    }
+                    if (chunk.getDeltaText() != null) collected.append(chunk.getDeltaText());
+                    frame.append(codec.encodeStreamChunk(chunk));
+                    sink.next(frame.toString());
+                })
+                .concatWith(Flux.defer(() -> {
+                    String fullText = collected.length() > 0 ? collected.toString() : null;
+                    StreamChunk done = StreamChunk.done();
+                    done.setId(respId[0]);
+                    done.setModel(respModel[0]);
+                    done.setUsage(respUsage[0]);
+                    // responses 协议需要完整文本回填 output；其他协议的 done 分支会忽略该字段。
+                    done.setDeltaText(fullText);
+                    // 流末尾先发 item 生命周期结束事件（responses: output_text.done/content_part.done/output_item.done），
+                    // Codex 依赖 output_item.done 持久化 assistant 消息。
+                    // 若整条流没有任何数据块（started=false），补发前置事件以保证事件序列完整。
+                    String tail = "";
+                    String end = codec.encodeStreamEnd(respId[0], respModel[0], fullText);
+                    if (!started[0]) {
+                        String start = codec.encodeStreamStart(respId[0], respModel[0]);
+                        if (start != null && !start.isEmpty()) tail += start;
+                    }
+                    if (end != null && !end.isEmpty()) tail += end;
+                    String terminal = codec.encodeStreamChunk(done);
+                    return Flux.just(tail + terminal);
+                }));
     }
 
     /** 汇总消息文本用于审计。 */
